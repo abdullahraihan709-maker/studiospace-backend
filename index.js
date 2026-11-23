@@ -6,7 +6,7 @@ import "dotenv/config";
 
 import cookieParser from "cookie-parser";
 
-import { MongoClient } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -121,6 +121,62 @@ const parseTimeRange = (startTime, endTime) => {
   }
   return { start, end };
 };
+
+
+
+// ---------------------------------------------------------------------------
+//* 6. Studio routes
+// ---------------------------------------------------------------------------
+
+// Create a new studio (/add-studio)
+app.post("/add-studio", verifyToken, async (req, res) => {
+  try {
+    const { _id, ...studioData } = req.body;
+    const newStudio = {
+      ...studioData,
+      createdAt: new Date(),
+    };
+
+    const result = await studiosCollection.insertOne(newStudio);
+    res.status(201).send(result);
+  } catch (error) {
+    console.error("Error adding studio:", error);
+    res.status(500).send({ msg: "Failed to add studio." });
+  }
+});
+
+// Get all studios (supports optional ?category= and ?ownerEmail= filters)
+app.get("/studios", async (req, res) => {
+  try {
+    const { category, ownerEmail } = req.query;
+    const filter = {};
+
+    if (category && category !== "All") {
+      filter.category = category;
+    }
+
+    if (ownerEmail) {
+      filter.ownerEmail = ownerEmail;
+    }
+
+    const result = await studiosCollection.find(filter).toArray();
+    res.send(result);
+  } catch (error) {
+    console.error("Error fetching studios:", error);
+    res.status(500).send({ msg: "Failed to fetch studios." });
+  }
+});
+
+// Get 6 featured studios for the Home page
+app.get("/featured-studio", async (req, res) => {
+  try {
+    const result = await studiosCollection.find().limit(6).toArray();
+    res.send(result);
+  } catch (error) {
+    console.error("Error fetching featured studios:", error);
+    res.status(500).send({ msg: "Failed to fetch featured studios." });
+  }
+});
 
 
 
