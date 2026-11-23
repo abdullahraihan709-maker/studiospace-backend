@@ -178,6 +178,40 @@ app.get("/featured-studio", async (req, res) => {
   }
 });
 
+// Get studios owned by a specific user (/my-listings)
+app.get("/my-listings/:email", verifyToken, async (req, res) => {
+  try {
+    const { email } = req.params;
+    const result = await studiosCollection
+      .find({ ownerEmail: email })
+      .toArray();
+    res.send(result);
+  } catch (error) {
+    console.error("Error fetching user listings:", error);
+    res.status(500).send({ msg: "Failed to fetch user listings." });
+  }
+});
+
+// Get single studio details by ID (/studios/[id])
+app.get("/studios/:id", async (req, res) => {
+  try {
+    const objectId = parseObjectId(req.params.id);
+    if (!objectId) {
+      return res.status(400).send({ msg: "Invalid studio ID." });
+    }
+
+    const result = await studiosCollection.findOne({ _id: objectId });
+    if (!result) {
+      return res.status(404).send({ msg: "Studio not found." });
+    }
+
+    res.send(result);
+  } catch (error) {
+    console.error("Error fetching studio by ID:", error);
+    res.status(500).send({ msg: "Failed to fetch studio details." });
+  }
+});
+
 
 
 app.get("/", (req, res) => {
