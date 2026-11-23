@@ -259,6 +259,68 @@ app.delete("/studios/:id", verifyToken, async (req, res) => {
 
 
 
+// ---------------------------------------------------------------------------
+//* 7. Booking routes
+// ---------------------------------------------------------------------------
+
+// Create a booking with initial status "Pending" & prevent double-booking
+// against existing "Confirmed" reservations for the same studio.
+app.post("/booking", verifyToken, async (req, res) => {
+  try {
+    const { _id, studioId, startTime, endTime, ...bookingData } = req.body;
+
+    if (!studioId || !startTime || !endTime) {
+      return res.status(400).send({
+        msg: "studioId, startTime, and endTime are required to create a booking.",
+      });
+    }
+
+    const parsedRange = parseTimeRange(startTime, endTime);
+    if (!parsedRange) {
+      return res.status(400).send({
+        msg: "Invalid startTime or endTime format.",
+      });
+    }
+    if (parsedRange.invalidRange) {
+      return res.status(400).send({
+        msg: "endTime must be after startTime.",
+      });
+    }
+
+    // Check against existing "Confirmed" bookings for the same studioId
+    // Overlap condition: existing.startTime < newEnd AND existing.endTime > newStart
+    const overlappingConfirmed = await bookingCollection.findOne({
+      studioId: String(studioId),
+      status: "Confirmed",
+      startTime: { $lt: parsedRange.end },
+      endTime: { $gt: parsedRange.start },
+    });
+
+    if (overlappingConfirmed) {
+      return res.status(409).send({
+        msg: "This time slot conflicts with an already confirmed booking for this studio.",
+      });
+    }
+
+    const newBooking = {
+      ...bookingData,
+      studioId: String(studioId),
+      startTime: parsedRange.start,
+      endTime: parsedRange.end,
+      status: "Pending",
+      createdAt: new Date(),
+    };
+
+    const result = await bookingCollection.insertOne(newBooking);
+    res.status(201).send(result);
+  } catch (error) {
+    console.error("Error creating booking:", error);
+    res.status(500).send({ msg: "Failed to create booking." });
+  }
+});
+
+
+
 app.get("/", (req, res) => {
   res.send({ message: "Server is running fine!" });
 });
