@@ -320,6 +320,65 @@ app.post("/booking", verifyToken, async (req, res) => {
 });
 
 
+// Get bookings for a user (/my-bookings)
+app.get("/my-bookings/:email", verifyToken, async (req, res) => {
+  try {
+    const { email } = req.params;
+    const result = await bookingCollection.find({ email }).toArray();
+    res.send(result);
+  } catch (error) {
+    console.error("Error fetching bookings:", error);
+    res.status(500).send({ msg: "Failed to fetch bookings." });
+  }
+});
+
+// Cancel a pending booking (updates status to "Cancelled")
+app.patch("/my-bookings/:id/cancel", verifyToken, async (req, res) => {
+  try {
+    const objectId = parseObjectId(req.params.id);
+    if (!objectId) {
+      return res.status(400).send({ msg: "Invalid booking ID." });
+    }
+
+    const result = await bookingCollection.updateOne(
+      { _id: objectId, status: "Pending" },
+      { $set: { status: "Cancelled" } },
+    );
+
+    if (result.matchedCount === 0) {
+      return res
+        .status(404)
+        .send({ msg: "Pending booking not found or already updated." });
+    }
+
+    res.json(result);
+  } catch (error) {
+    console.error("Error cancelling booking:", error);
+    res.status(500).send({ msg: "Failed to cancel booking." });
+  }
+});
+
+// Delete a booking by ID
+app.delete("/my-bookings/:id", verifyToken, async (req, res) => {
+  try {
+    const objectId = parseObjectId(req.params.id);
+    if (!objectId) {
+      return res.status(400).send({ msg: "Invalid booking ID." });
+    }
+
+    const result = await bookingCollection.deleteOne({ _id: objectId });
+    if (result.deletedCount === 0) {
+      return res.status(404).send({ msg: "Booking not found." });
+    }
+
+    res.send(result);
+  } catch (error) {
+    console.error("Error deleting booking:", error);
+    res.status(500).send({ msg: "Failed to delete booking." });
+  }
+});
+
+
 
 app.get("/", (req, res) => {
   res.send({ message: "Server is running fine!" });
