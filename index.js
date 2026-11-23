@@ -212,6 +212,51 @@ app.get("/studios/:id", async (req, res) => {
   }
 });
 
+// Update studio by ID (/studios/edit/[id])
+app.patch("/studios/:id", verifyToken, async (req, res) => {
+  try {
+    const objectId = parseObjectId(req.params.id);
+    if (!objectId) {
+      return res.status(400).send({ msg: "Invalid studio ID." });
+    }
+
+    const { _id, ...updateFields } = req.body;
+    const result = await studiosCollection.updateOne(
+      { _id: objectId },
+      { $set: updateFields },
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ msg: "Studio not found." });
+    }
+
+    res.json(result);
+  } catch (error) {
+    console.error("Error updating studio:", error);
+    res.status(500).send({ msg: "Failed to update studio." });
+  }
+});
+
+// Delete studio by ID
+app.delete("/studios/:id", verifyToken, async (req, res) => {
+  try {
+    const objectId = parseObjectId(req.params.id);
+    if (!objectId) {
+      return res.status(400).send({ msg: "Invalid studio ID." });
+    }
+
+    const result = await studiosCollection.deleteOne({ _id: objectId });
+    if (result.deletedCount === 0) {
+      return res.status(404).send({ msg: "Studio not found." });
+    }
+
+    res.json(result);
+  } catch (error) {
+    console.error("Error deleting studio:", error);
+    res.status(500).send({ msg: "Failed to delete studio." });
+  }
+});
+
 
 
 app.get("/", (req, res) => {
