@@ -68,6 +68,11 @@ const JWKS = createRemoteJWKSet(
 );
 
 const extractToken = (req) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const bearerToken = authHeader.slice(7).replace(/\s+/g, "").trim();
+    if (bearerToken) return bearerToken;
+  }
   // Check common HTTPOnly cookie names first
   if (req.cookies) {
     const cookieToken =
@@ -78,20 +83,13 @@ const extractToken = (req) => {
     if (cookieToken) return cookieToken;
   }
 
-  // Optional fallback to Authorization: Bearer <jwt>
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    const bearerToken = authHeader.split(" ")[1];
-    if (bearerToken) return bearerToken;
-  }
-
   return null;
 };
 
 const verifyToken = async (req, res, next) => {
   const token = extractToken(req);
   if (!token) {
-    return res.status(401).send({ msg: "Unauthorized!" });
+    return res.status(401).send({ msg: "Unauthorized! Missing token." });
   }
 
   try {
@@ -99,7 +97,8 @@ const verifyToken = async (req, res, next) => {
     req.user = payload;
     next();
   } catch (error) {
-    return res.status(401).send({ msg: "Unauthorized!" });
+    console.error("JWT verification failed:", error.message);
+    return res.status(401).send({ msg: "Unauthorized! Invalid token." });
   }
 };
 
@@ -170,7 +169,13 @@ app.get("/studios", async (req, res) => {
 // Get 6 featured studios for the Home page
 app.get("/featured-studio", async (req, res) => {
   try {
-    const result = await studiosCollection.find().limit(6).toArray();
+    const sortQuery =
+      req.query.sort === "newest" ? { createdAt: -1 } : { rating: -1 };
+    const result = await studiosCollection
+      .find()
+      .sort(sortQuery)
+      .limit(6)
+      .toArray();
     res.send(result);
   } catch (error) {
     console.error("Error fetching featured studios:", error);
@@ -331,6 +336,34 @@ app.get("/my-bookings/:email", verifyToken, async (req, res) => {
     res.status(500).send({ msg: "Failed to fetch bookings." });
   }
 });
+
+
+// Confirm a pending booking (updates status to "Confirmed")
+app.patch("/my-bookings/:id/confirm", verifyToken, async (req, res) => {
+  try {
+    const objectId = parseObjectId(req.params.id);
+    if (!objectId) {
+      return res.status(400).send({ msg: "Invalid booking ID." });
+    }
+
+    const result = await bookingCollection.updateOne(
+      { _id: objectId, status: "Pending" },
+      { $set: { status: "Confirmed" } },
+    );
+
+    if (result.matchedCount === 0) {
+      return res
+        .status(404)
+        .send({ msg: "Pending booking not found or already updated." });
+    }
+
+    res.json(result);
+  } catch (error) {
+    console.error("Error confirming booking:", error);
+    res.status(500).send({ msg: "Failed to confirm booking." });
+  }
+});
+
 
 // Cancel a pending booking (updates status to "Cancelled")
 app.patch("/my-bookings/:id/cancel", verifyToken, async (req, res) => {
