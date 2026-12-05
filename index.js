@@ -73,11 +73,14 @@ const extractToken = (req) => {
     const bearerToken = authHeader.slice(7).replace(/\s+/g, "").trim();
     if (bearerToken) return bearerToken;
   }
-  // Check common HTTPOnly cookie names first
+  // Check HTTPOnly cookie names first. Better Auth stores its JWT cookie cache
+  // under "better-auth.session_data" (signed with the same JWKS keys), so it can
+  // be verified by jwtVerify below just like a Bearer token.
   if (req.cookies) {
     const cookieToken =
       req.cookies.token ||
       req.cookies.jwt ||
+      req.cookies["better-auth.session_data"] ||
       req.cookies["better-auth.session_token"] ||
       req.cookies["auth_token"];
     if (cookieToken) return cookieToken;
