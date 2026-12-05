@@ -341,12 +341,40 @@ app.get("/my-bookings/:email", verifyToken, async (req, res) => {
 });
 
 
-// Confirm a pending booking (updates status to "Confirmed")
+// Confirm a pending booking, rechecking conflicts against Confirmed slots
 app.patch("/my-bookings/:id/confirm", verifyToken, async (req, res) => {
   try {
     const objectId = parseObjectId(req.params.id);
     if (!objectId) {
       return res.status(400).send({ msg: "Invalid booking ID." });
+    }
+
+    const booking = await bookingCollection.findOne({
+      _id: objectId,
+      status: "Pending",
+    });
+    if (!booking) {
+      return res
+        .status(404)
+        .send({ msg: "Pending booking not found or already updated." });
+    }
+
+    const parsedRange = parseTimeRange(booking.startTime, booking.endTime);
+    if (!parsedRange || parsedRange.invalidRange) {
+      return res.status(400).send({ msg: "Invalid stored booking time range." });
+    }
+
+    const overlappingConfirmed = await bookingCollection.findOne({
+      _id: { $ne: objectId },
+      studioId: String(booking.studioId),
+      status: "Confirmed",
+      startTime: { $lt: parsedRange.end },
+      endTime: { $gt: parsedRange.start },
+    });
+    if (overlappingConfirmed) {
+      return res.status(409).send({
+        msg: "This time slot conflicts with an already confirmed booking for this studio.",
+      });
     }
 
     const result = await bookingCollection.updateOne(
