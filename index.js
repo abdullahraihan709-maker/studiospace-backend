@@ -57,6 +57,7 @@ const db = mongoClient.db("studiospace");
 
 const studiosCollection = db.collection("studios");
 const bookingCollection = db.collection("bookings");
+const wishlistCollection = db.collection("wishlist");
 
 
 
@@ -443,6 +444,62 @@ app.delete("/my-bookings/:id", verifyToken, async (req, res) => {
 });
 
 
+
+// ---------------------------------------------------------------------------
+//* 8. Wishlist routes — MongoDB-backed saved studios
+// ---------------------------------------------------------------------------
+
+app.get("/wishlist/:email", verifyToken, async (req, res) => {
+  try {
+    const docs = await wishlistCollection
+      .find({ email: req.params.email })
+      .toArray();
+    res.send(docs.map((doc) => String(doc.studioId)));
+  } catch (error) {
+    console.error("Error fetching wishlist:", error);
+    res.status(500).send({ msg: "Failed to fetch wishlist." });
+  }
+});
+
+app.post("/wishlist", verifyToken, async (req, res) => {
+  try {
+    const { email, studioId } = req.body;
+    if (!email || !studioId) {
+      return res.status(400).send({ msg: "email and studioId are required." });
+    }
+
+    await wishlistCollection.updateOne(
+      { email, studioId: String(studioId) },
+      {
+        $setOnInsert: {
+          email,
+          studioId: String(studioId),
+          createdAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+    res.status(201).send({ msg: "Studio saved to wishlist." });
+  } catch (error) {
+    console.error("Error saving wishlist item:", error);
+    res.status(500).send({ msg: "Failed to save studio to wishlist." });
+  }
+});
+
+app.post("/wishlist/remove", verifyToken, async (req, res) => {
+  try {
+    const { email, studioId } = req.body;
+    if (!email || !studioId) {
+      return res.status(400).send({ msg: "email and studioId are required." });
+    }
+
+    await wishlistCollection.deleteOne({ email, studioId: String(studioId) });
+    res.send({ msg: "Studio removed from wishlist." });
+  } catch (error) {
+    console.error("Error removing wishlist item:", error);
+    res.status(500).send({ msg: "Failed to remove studio from wishlist." });
+  }
+});
 
 app.get("/", (req, res) => {
   res.send({ message: "Server is running fine!" });
